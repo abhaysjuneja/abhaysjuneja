@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://abhaysjuneja.github.io/projects"><img src="assets/room.gif" width="100%" alt="Line drawing of the 3D room on abhaysjuneja.github.io, with a Check out my builds button"></a>
+  <a href="https://abhaysjuneja.github.io"><img src="assets/room.gif" width="100%" alt="Line drawing of the 3D room on abhaysjuneja.github.io, with a Check out my builds button"></a>
 </p>
 
 ### Stack
