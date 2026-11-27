@@ -46,30 +46,36 @@ const fmt = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { 
 // languages, by bytes across own and org repos (private ones only with STATS_TOKEN)
 let langs = [];
 if (LANG_TOKEN) {
-  const list = async (path) => {
-    const all = [];
-    for (let p = 1; ; p++) {
-      const page = await gh(LANG_TOKEN, `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${p}`);
-      all.push(...page);
-      if (page.length < 100) return all;
+  try {
+    const list = async (path) => {
+      const all = [];
+      for (let p = 1; ; p++) {
+        const page = await gh(LANG_TOKEN, `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${p}`);
+        all.push(...page);
+        if (page.length < 100) return all;
+      }
+    };
+    // own public repos, plus every repo of the orgs the token can read (a fine-grained token with
+    // the org as resource owner and Metadata: read-only is enough)
+    const seen = new Set();
+    const repos = [
+      ...(await list(`/users/${USER}/repos?type=owner`)),
+      ...(await Promise.all(ORGS.map((o) => list(`/orgs/${o}/repos?type=all`)))).flat(),
+    ].filter((r) => !r.fork && !r.archived && !SKIP.has(r.full_name) && !seen.has(r.full_name) && seen.add(r.full_name));
+    const bytes = {};
+    for (const r of repos) {
+      for (const [l, b] of Object.entries(await gh(LANG_TOKEN, `/repos/${r.full_name}/languages`))) bytes[l] = (bytes[l] || 0) + b;
     }
-  };
-  // own public repos, plus every repo of the orgs the token can read (a fine-grained token with
-  // the org as resource owner and Metadata: read-only is enough)
-  const seen = new Set();
-  const repos = [
-    ...(await list(`/users/${USER}/repos?type=owner`)),
-    ...(await Promise.all(ORGS.map((o) => list(`/orgs/${o}/repos?type=all`)))).flat(),
-  ].filter((r) => !r.fork && !r.archived && !SKIP.has(r.full_name) && !seen.has(r.full_name) && seen.add(r.full_name));
-  const bytes = {};
-  for (const r of repos) {
-    for (const [l, b] of Object.entries(await gh(LANG_TOKEN, `/repos/${r.full_name}/languages`))) bytes[l] = (bytes[l] || 0) + b;
+    const total = Object.values(bytes).reduce((a, b) => a + b, 0) || 1;
+    const top = Object.entries(bytes).sort((a, b) => b[1] - a[1]);
+    langs = top.slice(0, 5).map(([l, b]) => ({ l, p: b / total }));
+    const rest = 1 - langs.reduce((a, x) => a + x.p, 0);
+    if (rest > 0.005) langs.push({ l: 'Other', p: rest });
+  } catch (e) {
+    // an expired or revoked token: draw the card without languages rather than fail
+    console.warn(`languages skipped: ${e.message.slice(0, 200)}`);
+    langs = [];
   }
-  const total = Object.values(bytes).reduce((a, b) => a + b, 0) || 1;
-  const top = Object.entries(bytes).sort((a, b) => b[1] - a[1]);
-  langs = top.slice(0, 5).map(([l, b]) => ({ l, p: b / total }));
-  const rest = 1 - langs.reduce((a, x) => a + x.p, 0);
-  if (rest > 0.005) langs.push({ l: 'Other', p: rest });
 }
 
 // the card
